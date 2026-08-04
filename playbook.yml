@@ -1,0 +1,44 @@
+- name: Configure Webserver and Deploy App
+  hosts: webserver
+  become: true
+  tasks:
+    - name: Install Docker
+      package:
+        name: docker
+        state: present
+
+    - name: Ensure Docker service is started and enabled
+      service:
+        name: docker
+        state: started
+        enabled: yes
+
+    - name: Add user to docker group
+      user:
+        name: "{{ ansible_user }}"
+        groups: docker
+        append: yes
+
+    - name: Install AWS CLI
+      package:
+        name: awscli
+        state: present
+
+    - name: Log in to ECR on remote EC2 host
+      command: >
+        aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin {{ ecr_registry }}
+
+    - name: Pull Docker image from ECR
+      docker_image:
+        name: "{{ ecr_registry }}/devops-lab-app"
+        tag: latest
+        source: pull
+
+    - name: Run Docker container
+      docker_container:
+        name: flask_app
+        image: "{{ ecr_registry }}/devops-lab-app:latest"
+        state: started
+        restart_policy: always
+        published_ports:
+          - "5000:5000"
